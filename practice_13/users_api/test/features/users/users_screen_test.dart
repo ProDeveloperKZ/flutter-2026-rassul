@@ -13,10 +13,14 @@ import 'package:users_api/core/storage/secure_store.dart';
 import 'package:users_api/features/auth/auth_model.dart';
 import 'package:users_api/features/settings/settings_model.dart';
 import 'package:users_api/features/users/user.dart';
+import 'package:users_api/features/users/user_detail_screen.dart';
 import 'package:users_api/features/users/user_repository.dart';
 import 'package:users_api/features/users/users_cache.dart';
 import 'package:users_api/features/users/users_model.dart';
 import 'package:users_api/features/users/users_screen.dart';
+import 'package:users_api/main.dart';
+
+import '../../fakes/fake_user_repository.dart';
 
 class _MemoryUsersCache extends UsersCache {
   List<User>? _saved;
@@ -125,6 +129,38 @@ Widget _buildTestApp(http.Client client) {
 }
 
 void main() {
+  testWidgets('shows the offline view and Retry', (tester) async {
+    final repo = FakeUserRepository(
+      fail: true,
+      delay: const Duration(milliseconds: 50),
+    );
+    final model = UsersModel(repo);
+    unawaited(model.load());
+    await tester.pump(const Duration(milliseconds: 60));
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider(
+            create: (_) =>
+                SettingsModel(null, dark: false, store: _MemoryPrefsStore()),
+          ),
+          ChangeNotifierProvider.value(value: model),
+        ],
+        child: const MaterialApp(home: UsersScreen()),
+      ),
+    );
+
+    expect(find.text('No connection'), findsOneWidget);
+
+    await tester.tap(find.text('Retry'));
+    await tester.pump();
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+    await tester.pump(const Duration(milliseconds: 60));
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('loads users, opens detail screen with phoneDigits and website', (
     tester,
   ) async {
@@ -137,6 +173,7 @@ void main() {
     completer.complete(http.Response(jsonEncode(_sampleUsers()), 200));
     await tester.pumpAndSettle();
 
+    expect(find.text('2 users'), findsOneWidget);
     expect(find.text('Leanne Graham'), findsOneWidget);
     expect(find.text('Ervin Howell'), findsOneWidget);
     expect(find.textContaining('Gwenborough'), findsOneWidget);
@@ -152,6 +189,47 @@ void main() {
     expect(find.text('Romaguera-Crona'), findsOneWidget);
     expect(find.text('Multi-layered client-server neural-net'), findsOneWidget);
   });
+
+  testWidgets(
+    'UserDetailScreen launches mailto, tel (phoneDigits), https and handles false',
+    (tester) async {
+      final launched = <Uri>[];
+      var shouldSucceed = true;
+      final user = User.fromJson(_sampleUsers().first);
+
+      await tester.pumpWidget(
+        ChangeNotifierProvider(
+          create: (_) =>
+              AuthModel(_MemorySecureStore('tok_1'), initialToken: 'tok_1'),
+          child: MaterialApp(
+            home: UserDetailScreen(
+              user: user,
+              urlLauncher: (uri) async {
+                launched.add(uri);
+                return shouldSucceed;
+              },
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.byKey(const ValueKey('detail-email-tile')));
+      await tester.tap(find.byKey(const ValueKey('detail-phone-tile')));
+      await tester.tap(find.byKey(const ValueKey('detail-website-tile')));
+      await tester.pumpAndSettle();
+
+      expect(launched, [
+        Uri(scheme: 'mailto', path: 'Sincere@april.biz'),
+        Uri(scheme: 'tel', path: '1770736803156442'),
+        Uri.parse('https://hildegard.org'),
+      ]);
+
+      shouldSucceed = false;
+      await tester.tap(find.byKey(const ValueKey('detail-website-tile')));
+      await tester.pumpAndSettle();
+      expect(find.text('No app can open this'), findsOneWidget);
+    },
+  );
 
   testWidgets('pull-to-refresh reloads users', (tester) async {
     var loads = 0;
@@ -232,6 +310,69 @@ void main() {
     expect(find.text('Unexpected response'), findsOneWidget);
     expect(find.byKey(const ValueKey('retry-button')), findsNothing);
   });
+
+  testWidgets(
+    'Offline cache banner shows only when fromCache is true and clears on online Retry',
+    (tester) async {
+      var online = true;
+      final client = MockClient((_) async {
+        if (!online) {
+          throw const SocketException('Offline');
+        }
+        return http.Response(jsonEncode(_sampleUsers()), 200);
+      });
+
+      final store = _MemorySecureStore('tok_1');
+      final cache = _MemoryUsersCache();
+      final usersModel = UsersModel(
+        HttpUserRepository(ApiClient(client, store), cache),
+      );
+      await usersModel.load();
+
+      online = false;
+      final offlineModel = UsersModel(
+        HttpUserRepository(ApiClient(client, store), cache),
+      );
+      unawaited(offlineModel.load());
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider(
+              create: (_) =>
+                  SettingsModel(null, dark: false, store: _MemoryPrefsStore()),
+            ),
+            ChangeNotifierProvider(
+              create: (_) => AuthModel(store, initialToken: 'tok_1'),
+            ),
+            ChangeNotifierProvider.value(value: offlineModel),
+          ],
+          child: const App(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const ValueKey('offline-cache-banner')),
+        findsOneWidget,
+      );
+      expect(find.text('Saved data · no connection'), findsOneWidget);
+      expect(find.text('Leanne Graham'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('banner-retry-button')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('offline-cache-banner')),
+        findsOneWidget,
+      );
+
+      online = true;
+      await tester.tap(find.byKey(const ValueKey('banner-retry-button')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('offline-cache-banner')), findsNothing);
+      expect(find.text('Leanne Graham'), findsOneWidget);
+    },
+  );
 
   testWidgets(
     'NewUserScreen disables Save while in flight and inserts returned user at top',
