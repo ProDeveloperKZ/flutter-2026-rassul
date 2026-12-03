@@ -84,7 +84,7 @@ void main() {
 
       final store = _MemorySecureStore('tok_12345');
       final cache = _tempCache();
-      final repo = UserRepository(ApiClient(client, store), cache);
+      final repo = HttpUserRepository(ApiClient(client, store), cache);
       addTearDown(repo.close);
 
       final result = await repo.getAll();
@@ -111,7 +111,7 @@ void main() {
         return http.Response(jsonEncode([_sampleUserMap(id: 1)]), 200);
       });
 
-      final repo = UserRepository(
+      final repo = HttpUserRepository(
         ApiClient(client, _MemorySecureStore()),
         _tempCache(),
       );
@@ -131,7 +131,7 @@ void main() {
     test(
       'getAll rethrows NoConnectionException when no cache file exists',
       () async {
-        final repo = UserRepository(
+        final repo = HttpUserRepository(
           ApiClient(
             MockClient(
               (_) async => throw const SocketException('No route to host'),
@@ -155,7 +155,7 @@ void main() {
         return http.Response('{}', 404);
       });
 
-      final repo = UserRepository(
+      final repo = HttpUserRepository(
         ApiClient(client, _MemorySecureStore()),
         _tempCache(),
       );
@@ -167,7 +167,7 @@ void main() {
     test(
       'maps 401 to UnauthorizedException and 5xx to ServerException',
       () async {
-        final unauthorizedRepo = UserRepository(
+        final unauthorizedRepo = HttpUserRepository(
           ApiClient(
             MockClient((_) async => http.Response('', 401)),
             _MemorySecureStore(),
@@ -181,7 +181,7 @@ void main() {
           throwsA(isA<UnauthorizedException>()),
         );
 
-        final serverErrorRepo = UserRepository(
+        final serverErrorRepo = HttpUserRepository(
           ApiClient(
             MockClient((_) async => http.Response('fail', 503)),
             _MemorySecureStore(),
@@ -200,7 +200,7 @@ void main() {
     );
 
     test('maps TimeoutException to NoConnectionException', () async {
-      final timeoutRepo = UserRepository(
+      final timeoutRepo = HttpUserRepository(
         ApiClient(
           MockClient((_) => Completer<http.Response>().future),
           _MemorySecureStore(),
@@ -219,7 +219,7 @@ void main() {
     test(
       'maps malformed JSON and wrong field types to BadResponseException',
       () async {
-        final invalidJsonRepo = UserRepository(
+        final invalidJsonRepo = HttpUserRepository(
           ApiClient(
             MockClient((_) async => http.Response('{not-json', 200)),
             _MemorySecureStore(),
@@ -234,7 +234,7 @@ void main() {
         );
 
         final badField = _sampleUserMap(id: 1)..['id'] = '1';
-        final wrongTypeRepo = UserRepository(
+        final wrongTypeRepo = HttpUserRepository(
           ApiClient(
             MockClient((_) async => http.Response(jsonEncode(badField), 200)),
             _MemorySecureStore(),
@@ -268,7 +268,7 @@ void main() {
         );
       });
 
-      final repo = UserRepository(
+      final repo = HttpUserRepository(
         ApiClient(client, _MemorySecureStore('tok_post')),
         _tempCache(),
       );

@@ -157,7 +157,10 @@ void main() {
             ChangeNotifierProvider(
               create: (_) {
                 final users = UsersModel(
-                  UserRepository(ApiClient(client, store), _MemoryUsersCache()),
+                  HttpUserRepository(
+                    ApiClient(client, store),
+                    _MemoryUsersCache(),
+                  ),
                 );
                 unawaited(users.load());
                 return users;
@@ -199,7 +202,10 @@ void main() {
             ChangeNotifierProvider(create: (_) => AuthModel(store)),
             ChangeNotifierProvider(
               create: (_) => UsersModel(
-                UserRepository(ApiClient(client, store), _MemoryUsersCache()),
+                HttpUserRepository(
+                  ApiClient(client, store),
+                  _MemoryUsersCache(),
+                ),
               ),
             ),
           ],
@@ -253,14 +259,14 @@ void main() {
       final store = _FakeSecureStore('tok_1');
       final cache = _MemoryUsersCache();
       final usersModel = UsersModel(
-        UserRepository(ApiClient(client, store), cache),
+        HttpUserRepository(ApiClient(client, store), cache),
       );
       await usersModel.load();
 
       // Simulate restart in airplane mode with populated cache.
       online = false;
       final offlineModel = UsersModel(
-        UserRepository(ApiClient(client, store), cache),
+        HttpUserRepository(ApiClient(client, store), cache),
       );
       unawaited(offlineModel.load());
 

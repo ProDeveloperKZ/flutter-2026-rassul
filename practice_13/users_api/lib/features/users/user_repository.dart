@@ -5,12 +5,20 @@ import 'users_cache.dart';
 
 typedef UsersResult = ({List<User> items, bool fromCache});
 
-class UserRepository {
-  UserRepository(this._api, this._cache);
+abstract interface class UserRepository {
+  Future<UsersResult> getAll();
+  Future<User> getById(int id);
+  Future<User> create(User draft);
+  void close();
+}
+
+class HttpUserRepository implements UserRepository {
+  HttpUserRepository(this._api, this._cache);
 
   final ApiClient _api;
   final UsersCache _cache;
 
+  @override
   Future<UsersResult> getAll() async {
     try {
       final fresh = await _fetchAll();
@@ -38,6 +46,7 @@ class UserRepository {
     }
   }
 
+  @override
   Future<User> getById(int id) async {
     final uri = Uri.https(_api.host, '/users/$id');
     final decoded = await _api.get(uri);
@@ -50,6 +59,7 @@ class UserRepository {
     }
   }
 
+  @override
   Future<User> create(User draft) async {
     final uri = Uri.https(_api.host, '/users');
     final decoded = await _api.post(
@@ -66,5 +76,6 @@ class UserRepository {
     }
   }
 
+  @override
   void close() => _api.close();
 }

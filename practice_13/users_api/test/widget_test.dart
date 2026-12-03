@@ -113,7 +113,7 @@ Widget _buildTestApp(http.Client client) {
       ChangeNotifierProvider(
         create: (_) {
           final model = UsersModel(
-            UserRepository(ApiClient(client, store), _MemoryUsersCache()),
+            HttpUserRepository(ApiClient(client, store), _MemoryUsersCache()),
           );
           unawaited(model.load());
           return model;
