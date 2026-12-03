@@ -6,7 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../../auth/auth_model.dart';
+import '../auth/auth_model.dart';
 import 'user.dart';
 import 'widgets/user_address_card.dart';
 import 'widgets/user_company_card.dart';

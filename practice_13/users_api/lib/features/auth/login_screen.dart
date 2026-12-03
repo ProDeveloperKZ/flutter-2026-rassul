@@ -3,8 +3,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../users/users_model.dart';
+import '../../users/users_model.dart';
 import 'auth_model.dart';
+import 'widgets/login_form_fields.dart';
+import 'widgets/login_header.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -84,63 +86,20 @@ class _LoginScreenState extends State<LoginScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                'Welcome back',
-                style: Theme.of(context).textTheme.headlineSmall,
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Sign in to load users and save your preferences across restarts.',
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              ),
+              const LoginHeader(),
               const SizedBox(height: 24),
-              TextFormField(
-                key: const ValueKey('login-email'),
-                controller: _email,
+              LoginFormFields(
+                emailController: _email,
+                passwordController: _password,
+                passwordFocus: _passwordFocus,
                 enabled: !_submitting,
-                decoration: const InputDecoration(
-                  labelText: 'Email',
-                  hintText: 'name@kbtu.kz',
-                  border: OutlineInputBorder(),
-                ),
-                keyboardType: TextInputType.emailAddress,
-                autocorrect: false,
-                textInputAction: TextInputAction.next,
-                onFieldSubmitted: (_) => _passwordFocus.requestFocus(),
-                onTapOutside: _dismissKeyboard,
-                validator: _validateEmail,
-              ),
-              const SizedBox(height: 16),
-              TextFormField(
-                key: const ValueKey('login-password'),
-                controller: _password,
-                focusNode: _passwordFocus,
-                enabled: !_submitting,
-                obscureText: _obscurePassword,
-                decoration: InputDecoration(
-                  labelText: 'Password',
-                  border: const OutlineInputBorder(),
-                  suffixIcon: IconButton(
-                    onPressed: _submitting
-                        ? null
-                        : () => setState(
-                            () => _obscurePassword = !_obscurePassword,
-                          ),
-                    icon: Icon(
-                      _obscurePassword
-                          ? Icons.visibility_outlined
-                          : Icons.visibility_off_outlined,
-                    ),
-                  ),
-                ),
-                textInputAction: TextInputAction.done,
-                onFieldSubmitted: (_) {
-                  unawaited(_submit());
-                },
-                onTapOutside: _dismissKeyboard,
-                validator: _validatePassword,
+                obscurePassword: _obscurePassword,
+                onToggleObscure: () =>
+                    setState(() => _obscurePassword = !_obscurePassword),
+                onDismissKeyboard: _dismissKeyboard,
+                validateEmail: _validateEmail,
+                validatePassword: _validatePassword,
+                onSubmit: () => unawaited(_submit()),
               ),
               const SizedBox(height: 24),
               FilledButton(
