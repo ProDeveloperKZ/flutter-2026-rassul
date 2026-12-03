@@ -97,6 +97,11 @@ void main() {
       expect(() => User.fromJson(map), throwsA(isA<TypeError>()));
     });
 
+    test('reproduces lat number bug: Geo.fromJson throws TypeError', () {
+      final geoJson = <String, dynamic>{'lat': -37.3159, 'lng': '81.1496'};
+      expect(() => Geo.fromJson(geoJson), throwsA(isA<TypeError>()));
+    });
+
     test('throws FormatException when geo lat is not a parseable number', () {
       final map = jsonDecode(_user1Json) as Map<String, dynamic>;
       (map['address'] as Map<String, dynamic>)['geo'] = {
