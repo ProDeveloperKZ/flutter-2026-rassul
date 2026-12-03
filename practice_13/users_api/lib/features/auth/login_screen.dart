@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../users/users_model.dart';
+import '../users/users_model.dart';
 import 'auth_model.dart';
 import 'widgets/login_form_fields.dart';
 import 'widgets/login_header.dart';
