@@ -8,9 +8,10 @@ import '../profile/profile_screen.dart';
 import '../settings/settings_model.dart';
 import '../settings/settings_screen.dart';
 import 'new_user_screen.dart';
-import 'user.dart';
-import 'user_detail_screen.dart';
 import 'users_model.dart';
+import 'widgets/city_filter_bar.dart';
+import 'widgets/offline_banner.dart';
+import 'widgets/user_list.dart';
 
 class UsersScreen extends StatelessWidget {
   const UsersScreen({super.key});
@@ -34,6 +35,7 @@ class UsersScreen extends StatelessWidget {
       content = switch (m.error) {
         null => UserList(
           users: filteredUsers,
+          fromCache: m.fromCache,
           cityFilter: selectedCity,
           onClearCity: () {
             unawaited(settings.setCity(null));
@@ -94,13 +96,13 @@ class UsersScreen extends StatelessWidget {
       body: Column(
         children: [
           if (m.fromCache && !m.loading && m.error == null)
-            _StaleBanner(
+            OfflineBanner(
               onRetry: () {
                 unawaited(m.load());
               },
             ),
           if (selectedCity != null && !m.loading && m.error == null)
-            _CityFilterStrip(
+            CityFilterBar(
               city: selectedCity,
               onClear: () {
                 unawaited(settings.setCity(null));
@@ -125,69 +127,6 @@ class UsersScreen extends StatelessWidget {
   }
 }
 
-class _StaleBanner extends StatelessWidget {
-  const _StaleBanner({required this.onRetry});
-
-  final VoidCallback onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Material(
-      key: const ValueKey('offline-cache-banner'),
-      color: scheme.tertiaryContainer,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        child: Row(
-          children: [
-            Icon(Icons.cloud_off, size: 18, color: scheme.onTertiaryContainer),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                'Saved data · no connection',
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: scheme.onTertiaryContainer,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ),
-            TextButton(
-              key: const ValueKey('banner-retry-button'),
-              onPressed: onRetry,
-              child: const Text('Retry'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _CityFilterStrip extends StatelessWidget {
-  const _CityFilterStrip({required this.city, required this.onClear});
-
-  final String city;
-  final VoidCallback onClear;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Theme.of(context).colorScheme.surfaceContainerHighest,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-        child: Row(
-          children: [
-            const Icon(Icons.filter_list, size: 18),
-            const SizedBox(width: 8),
-            Expanded(child: Text('City: $city')),
-            TextButton(onPressed: onClear, child: const Text('Show all')),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class LoadingView extends StatelessWidget {
   const LoadingView({super.key});
 
@@ -201,82 +140,6 @@ class LoadingView extends StatelessWidget {
           SizedBox(height: 16),
           Text('Loading users...'),
         ],
-      ),
-    );
-  }
-}
-
-class UserList extends StatelessWidget {
-  const UserList({
-    required this.users,
-    required this.onRefresh,
-    this.cityFilter,
-    this.onClearCity,
-    super.key,
-  });
-
-  final List<User> users;
-  final Future<void> Function() onRefresh;
-  final String? cityFilter;
-  final VoidCallback? onClearCity;
-
-  @override
-  Widget build(BuildContext context) {
-    if (users.isEmpty) {
-      return RefreshIndicator(
-        onRefresh: onRefresh,
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(24),
-          children: [
-            const SizedBox(height: 48),
-            const Icon(Icons.location_city_outlined, size: 56),
-            const SizedBox(height: 16),
-            Text(
-              cityFilter == null ? 'No users yet' : 'No users in $cityFilter',
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            if (cityFilter != null && onClearCity != null) ...[
-              const SizedBox(height: 12),
-              Center(
-                child: TextButton(
-                  onPressed: onClearCity,
-                  child: const Text('Clear city filter'),
-                ),
-              ),
-            ],
-          ],
-        ),
-      );
-    }
-
-    return RefreshIndicator(
-      onRefresh: onRefresh,
-      child: ListView.separated(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.only(bottom: 88),
-        itemCount: users.length,
-        separatorBuilder: (context, index) => const Divider(height: 1),
-        itemBuilder: (context, index) {
-          final user = users[index];
-          return ListTile(
-            leading: CircleAvatar(child: Text('${user.id}')),
-            title: Text(user.name),
-            subtitle: Text('${user.email}\n${user.address.city}'),
-            isThreeLine: true,
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () {
-              unawaited(
-                Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => UserDetailScreen(user: user),
-                  ),
-                ),
-              );
-            },
-          );
-        },
       ),
     );
   }
