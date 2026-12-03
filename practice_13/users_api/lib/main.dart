@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -30,7 +29,7 @@ Future<void> main() async {
   const secureStore = SecureStore();
   final initialToken = await secureStore.readToken();
 
-  final api = ApiClient(http.Client(), secureStore);
+  final api = ApiClient.live(secureStore);
   final cache = UsersCache();
 
   runApp(
