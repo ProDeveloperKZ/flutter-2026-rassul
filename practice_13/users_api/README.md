@@ -1,26 +1,31 @@
-# Users API (Practice 12 — Survive a Restart)
+# Users API (Practice 13 — Where Things Go)
 
-Practice 12 builds on Practice 11 by persisting settings, auth tokens, cached users, and a profile photo across app restarts and offline launches, plus handling runtime camera permissions and external links.
+Practice 13 refactors the users app into a strict feature-first layout (`lib/core/`, `lib/features/<name>/`), puts repositories behind `abstract interface class` seams with `HttpUserRepository` and `FakeUserRepository`, mirrors `test/` to `lib/`, extracts `const` sub-widgets so every `build()` stays under 60 lines, and enforces layer boundaries via `tool/check_layers.sh`.
 
 ## Run
 
-Open this directory (`practice_12/users_api`, containing `pubspec.yaml`) in Android Studio, select **Pixel 7**, and run `lib/main.dart`:
+Open `practice_13/users_api` (containing `pubspec.yaml`) in Android Studio, select **Pixel 7**, and run `lib/main.dart`:
 
 ```bash
 flutter pub get
 flutter run
 ```
 
-## Verification
+See [NOTES.md](NOTES.md) for the layer check notes, why old self-constructing models fail at Arrange, extracted widgets vs helper methods, and the annotated `lat` stack trace.
 
-```bash
-dart format --output=none --set-exit-if-changed .
-flutter analyze
-flutter test
-grep -rn "package:http" lib/
+## Verification Output
+
+```text
+$ flutter analyze
+Analyzing users_api...
+No issues found! (ran in 1.5s)
+
+$ dart format --output=none --set-exit-if-changed .
+Formatted 47 files (0 changed) in 0.05 seconds.
+
+$ flutter test
+00:01 +32: All tests passed!
+
+$ ./tool/check_layers.sh
 ```
-
-See [NOTES.md](NOTES.md) for the six package verdicts, `pubspec.lock` / caret notes, storage security notes, and Android/iOS permission behavior.
-
-![Offline cached list with stale banner](screenshot_offline_banner.png)
-![Custom permanently-denied camera permission dialog](screenshot_permission_dialog.png)
+(No output from `./tool/check_layers.sh`, exit code `0`.)

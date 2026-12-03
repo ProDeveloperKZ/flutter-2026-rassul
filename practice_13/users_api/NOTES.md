@@ -1,48 +1,48 @@
-# Practice 12 — Survive a Restart
+# Practice 13 — Where Things Go
 
-## Level 1 — Package evaluation (before `flutter pub add`)
+## Level 1 — Feature-first & layer boundary (`tool/check_layers.sh`)
 
-1. **`shared_preferences` (`^2.5.6`):** Verified publisher `flutter.dev`, released October 2026 (`2.5.6`), supports Android, iOS, macOS, Windows, Linux, and web, 160/160 pub points, actively maintained in `flutter/packages` (321 monorepo open issues with commits on 25 Nov 2026), depends only on `flutter` and its federated platform packages, BSD-3-Clause licence.
-2. **`flutter_secure_storage` (`^11.2.0`):** Verified publisher `steenbakker.dev`, released September 2026 (`11.2.0`), supports Android, iOS, macOS, Windows, Linux, and web, 160/160 pub points, 27 open issues with recent commits in November 2026, depends on `flutter`, `meta`, and its platform packages, BSD-3-Clause licence.
-3. **`path_provider` (`^2.1.6`):** Verified publisher `flutter.dev`, released June 2026 (`2.1.6`), supports Android, iOS, macOS, Windows, and Linux (no web), 160/160 pub points, maintained in `flutter/packages` (321 monorepo open issues, commits on 25 Nov 2026), depends only on `flutter` and its platform packages, BSD-3-Clause licence.
-4. **`image_picker` (`^1.2.4`):** Verified publisher `flutter.dev`, released October 2026 (`1.2.4`), supports Android, iOS, macOS, Windows, Linux, and web, 160/160 pub points, maintained in `flutter/packages` (321 monorepo open issues, commits on 25 Nov 2026), depends only on `flutter` and its platform packages, Apache-2.0 / BSD-3-Clause licence.
-5. **`permission_handler` (`^13.0.2`):** Verified publisher `baseflow.com`, released September 2026 (`13.0.2`), supports Android, iOS, Windows, and web (no macOS/Linux), 160/160 pub points, 158 open issues with commits in November 2026, depends on `flutter`, `meta`, and its platform packages, MIT licence.
-6. **`url_launcher` (`^6.3.3`):** Verified publisher `flutter.dev`, released October 2026 (`6.3.3`), supports Android, iOS, macOS, Windows, Linux, and web, 160/160 pub points, maintained in `flutter/packages` (321 monorepo open issues, commits on 25 Nov 2026), depends only on `flutter` and its platform packages, BSD-3-Clause licence.
+- `lib/` is split into `lib/core/` (`api/`, `storage/`, `env.dart`) and `lib/features/` (`users/`, `auth/`, `settings/`, `profile/`), with `test/` mirroring `lib/features/` plus `test/fakes/`.
+- `tool/check_layers.sh` enforces both dependency rules:
+  1. `grep -rl "package:http" lib/ | grep -v -e "core/api" -e "_repository.dart"` — fails if anything outside `core/api` or `*_repository.dart` imports `package:http`.
+  2. `grep -rl "package:flutter/material" lib/ | grep -e "_model.dart" -e "_repository.dart" -e "core/api"` — fails if any model, repository, or API client imports Flutter's UI layer.
+- Intentional break check: adding `import 'package:http/http.dart' as http;` to `lib/features/users/users_screen.dart` still compiles and runs in Dart, because the compiler has no opinion about architecture layers, whereas `./tool/check_layers.sh` immediately prints `lib/features/users/users_screen.dart` and exits non-zero until the import is removed.
 
-### Carets, `pubspec.lock`, and `flutter pub outdated`
+## Level 2 — Interfaces, fakes & why the old model failed at Arrange
 
-- **Exact resolved version of `http` in `pubspec.lock`:** `1.6.0`.
-- **What `^1.2.0` accepts and refuses:** `^1.2.0` is equivalent to `>=1.2.0 <2.0.0`. It accepts patch and minor updates (`1.2.0`, `1.2.9`, `1.6.0`) and refuses anything below `1.2.0` or major `2.0.0` and above (because major bumps may break the API).
-- **Why `pubspec.lock` is committed for an app:** Every developer and build machine resolves the exact same direct and transitive package versions instead of silently drifting when a new release lands on `pub.dev` (unlike a reusable library package, which omits `pubspec.lock` so consumers stay flexible).
-- **Exact-pin experiment (no caret):** Changing `http: ^1.6.0` to exact `http: 1.2.0` fails version solving because `permission_handler ^13.0.2` (via `permission_handler_html`) requires `web >=0.5.1 <2.0.0`, whereas `http 1.2.0` depends on `web >=0.3.0 <0.5.0`. Pinning exact `http: 1.5.0` without a caret locks `pubspec.lock` to `1.5.0` and makes `flutter pub outdated` show `http *1.5.0  *1.5.0  1.6.0  1.6.0` (newer `1.6.0` is unavailable under the constraint) until the `^` caret is restored.
-- **Package from `flutter pub outdated` not upgraded and why:** `cupertino_icons` stays at `1.0.9` even though `2.0.0` is resolvable and latest because `pubspec.yaml` constrains it with `^1.0.8` (`<2.0.0`, blocked by major version); transitive `shared_preferences_foundation` stays at `2.5.7` (`2.6.2` upgradable) because `pubspec.lock` holds the resolved version until `flutter pub upgrade`.
+- `UserRepository` is an `abstract interface class` implemented by `HttpUserRepository` (real network + disk cache) and `FakeUserRepository` (in-memory demo/test implementation).
+- `HttpUserRepository(` appears exactly once inside `lib/` (excluding its own constructor declaration): in `lib/main.dart`, right above the commented `// final UserRepository repo = FakeUserRepository();` demo switch.
+- Trying to write `"NoConnection sets error"` against an old `UsersModel` that constructs its own `HttpUserRepository` (or calls `http.Client()` directly) fails at the **arrange** step: there is no constructor seam to pass a failing fake repository, so the test cannot set up an offline failure without touching real DNS/network.
 
-## Level 2 — Reading preferences before `runApp`
+## Level 4 — Extracted widgets vs `_buildHeader()` methods
 
-- `main()` calls `WidgetsFlutterBinding.ensureInitialized()`, reads `darkMode` (`?? false`), `cityFilter` (`String?`), and `avatarPath` (`String?`) from `SharedPreferencesAsync` **before** calling `runApp`. Moving `getBool` after `runApp` creates one light frame before switching to dark mode (a visible flash).
-- `SettingsModel.setDark`, `setCity`, and `setAvatarPath` update the in-memory field and call `notifyListeners()` **first**, before awaiting the disk write, so UI transitions never block on I/O.
+- A standalone `const` `StatelessWidget` can be marked `const`, gets its own `Element` and isolated rebuild scope in the tree, appears by class name in Flutter DevTools / "Track widget rebuilds", and can be pumped and tested directly with `pumpWidget`.
+- A helper method like `_buildHeader()` returns inline widgets inside the parent's `build()`, cannot be `const`, and always rebuilds whenever the parent rebuilds.
+- All `build()` methods across `lib/` are under 60 lines (ranging from 11 to 56 lines).
 
-## Level 3 — Secure token storage & platform surprises
+## Level 5 — Reading a real stack trace & reproducing the `lat` bug
 
-- **Where `prefs.setString('token', ...)` would store it:**
-  - Android: plain XML/preferences file in `/data/data/com.example.users_api/shared_prefs/FlutterSharedPreferences.xml` (or DataStore file in the app data directory).
-  - iOS: plain plist file in `Library/Preferences/<bundle-id>.plist`.
-- **Who can read plain preferences:** Device backups (`adb backup` / Finder or iTunes backups), anyone with root/jailbreak access, or anyone attaching a USB debug cable (`adb shell run-as` on debug builds).
-- **Two platform surprises:**
-  1. **iOS Keychain:** Keychain entries can **survive app uninstallation** on iOS. Reinstalling the app can still find an old token unless the app explicitly clears it on a fresh install.
-  2. **Android Keystore:** Keys backed by screen-lock credentials can be **invalidated or lose protection** if the user removes or changes the device's screen lock (PIN/pattern/biometric).
+Planted contract violation: user `1` (`Leanne Graham`) arrived with `"lat": -37.3159` (`double`) instead of `"-37.3159"` (`String`) inside `address.geo`, run through `UsersModel.load()` before repository exception mapping.
 
-## Level 4 — Durable cache in Documents vs Temporary
+### Captured verbatim trace
 
-- `UsersCache` uses `getApplicationDocumentsDirectory()` (`users.json`), never a hard-coded path and never `getTemporaryDirectory()`.
-- `getTemporaryDirectory()` maps to the OS cache folder, which the system or **Settings → Apps → Storage → Clear cache** removes without error, wiping offline data. Documents persists across restarts and cache clears.
+```text
+type 'double' is not a subtype of type 'String' in type cast
+#0      new Geo.fromJson (package:users_api/features/users/user.dart:11:37)
+#1      new Address.fromJson (package:users_api/features/users/user.dart:53:16)
+#2      new User.fromJson (package:users_api/features/users/user.dart:117:24)
+#3      _UnmappedBrokenLatRepo.getAll (file:///.../capture_lat_trace_test.dart:29:26)
+<asynchronous suspension>
+#4      UsersModel.load (package:users_api/features/users/users_model.dart:22:22)
+<asynchronous suspension>
+#5      main.<anonymous closure> (file:///.../capture_lat_trace_test.dart:46:7)
+<asynchronous suspension>
+```
 
-## Level 5 — Permissions (`image_picker` + `permission_handler`) & `url_launcher`
+### Annotation
 
-- **Android camera permission sequence (verified on Pixel 7, Android 15 / API 35):**
-  1. 1st tap **Take photo** → system dialog → tap **Don't allow** → returns `PermissionStatus.denied` → SnackBar explanation.
-  2. 2nd tap **Take photo** → system dialog → tap **Don't allow** → Android 15 returns `PermissionStatus.permanentlyDenied` immediately after the second denial (or on the 3rd tap if `denied`), triggering our custom `AlertDialog`.
-  3. 3rd tap **Take photo** → **no system dialog** appears; `Permission.camera.request()` immediately returns `PermissionStatus.permanentlyDenied` → our `AlertDialog` opens → tapping **Open settings** calls `openAppSettings()` and opens the Android App Info page for `users_api`.
-- **iOS permission sequence:** After **1** "Don't Allow" tap on the iOS system prompt, iOS never asks again and reports `permanentlyDenied`; the app must send the user to Settings.
-- **Fourth iOS Photos state:** `limited` (`PermissionStatus.limited`, introduced in iOS 14+ when the user grants access only to selected photos).
-- **`url_launcher` without scheme:** `launchUrl(Uri.parse('kbtu.edu.kz'))` has no URI scheme, so `launchUrl` returns `false` and nothing opens; prepending `https://` (`Uri.parse('https://kbtu.edu.kz')`) matches the `<queries>` `VIEW` intent for `https` and opens the browser.
+1. **Message:** `type 'double' is not a subtype of type 'String' in type cast`
+2. **First frame (`#0`):** `new Geo.fromJson (package:users_api/features/users/user.dart:11:37)` — line `11`, column `37`, directly at `json['lat'] as String`.
+3. **Call path to `UsersModel.load`:** `Geo.fromJson` (`user.dart:11:37`) ← `Address.fromJson` (`user.dart:53:16`) ← `User.fromJson` (`user.dart:117:24`) ← repository `getAll()` ← `<asynchronous suspension>` ← `UsersModel.load` (`users_model.dart:22:22`).
+4. **Input data that caused it:** field `address.geo.lat` on user `1` (`Leanne Graham`), holding a JSON number `-37.3159` (`double`) instead of the expected `String`.
+5. **Why `#0` is the right place to throw and the wrong place to fix:** `Geo.fromJson` enforces the schema claim immediately at the broken field rather than silently guessing or coercing bad data, while the repository (`HttpUserRepository`) is the right layer to catch `TypeError`/`FormatException` and map it to `BadResponseException` so `UsersModel` and `UsersScreen` render `GenericErrorView` instead of crashing.
