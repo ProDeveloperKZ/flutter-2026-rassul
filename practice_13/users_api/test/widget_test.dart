@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:users_api/core/api/api_client.dart';
+import 'package:users_api/core/storage/prefs_store.dart';
 import 'package:users_api/core/storage/secure_store.dart';
 import 'package:users_api/features/auth/auth_model.dart';
 import 'package:users_api/features/settings/settings_model.dart';
