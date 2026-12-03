@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../../core/api/api_exception.dart';
 import 'user.dart';
 import 'users_model.dart';
+import 'widgets/new_user_form_fields.dart';
 
 class NewUserScreen extends StatefulWidget {
   const NewUserScreen({super.key});
@@ -131,55 +132,18 @@ class _NewUserScreenState extends State<NewUserScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              TextFormField(
-                key: const ValueKey('new-user-name'),
-                controller: _name,
+              NewUserFormFields(
+                nameController: _name,
+                usernameController: _username,
+                emailController: _email,
+                usernameFocus: _usernameFocus,
+                emailFocus: _emailFocus,
                 enabled: !_saving,
-                decoration: const InputDecoration(
-                  labelText: 'Name',
-                  border: OutlineInputBorder(),
-                ),
-                textCapitalization: TextCapitalization.words,
-                textInputAction: TextInputAction.next,
-                onFieldSubmitted: (_) => _usernameFocus.requestFocus(),
-                onTapOutside: _dismissKeyboard,
-                validator: _validateName,
-              ),
-              const SizedBox(height: 16),
-              TextFormField(
-                key: const ValueKey('new-user-username'),
-                controller: _username,
-                focusNode: _usernameFocus,
-                enabled: !_saving,
-                decoration: const InputDecoration(
-                  labelText: 'Username',
-                  border: OutlineInputBorder(),
-                ),
-                autocorrect: false,
-                textInputAction: TextInputAction.next,
-                onFieldSubmitted: (_) => _emailFocus.requestFocus(),
-                onTapOutside: _dismissKeyboard,
-                validator: _validateUsername,
-              ),
-              const SizedBox(height: 16),
-              TextFormField(
-                key: const ValueKey('new-user-email'),
-                controller: _email,
-                focusNode: _emailFocus,
-                enabled: !_saving,
-                decoration: const InputDecoration(
-                  labelText: 'Email',
-                  hintText: 'name@example.com',
-                  border: OutlineInputBorder(),
-                ),
-                keyboardType: TextInputType.emailAddress,
-                autocorrect: false,
-                textInputAction: TextInputAction.done,
-                onFieldSubmitted: (_) {
-                  unawaited(_submit());
-                },
-                onTapOutside: _dismissKeyboard,
-                validator: _validateEmail,
+                onDismissKeyboard: _dismissKeyboard,
+                validateName: _validateName,
+                validateUsername: _validateUsername,
+                validateEmail: _validateEmail,
+                onSubmit: () => unawaited(_submit()),
               ),
               const SizedBox(height: 24),
               FilledButton(
