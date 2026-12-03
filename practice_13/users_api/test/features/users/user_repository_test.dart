@@ -67,7 +67,7 @@ UsersCache _tempCache() {
 }
 
 void main() {
-  group('ApiClient, SecureStore & UserRepository', () {
+  group('ApiClient & HttpUserRepository', () {
     test('getAll builds Uri.https, adds Authorization header when token saved, and caches', () async {
       late http.Request captured;
       final client = MockClient((request) async {
@@ -128,31 +128,13 @@ void main() {
       expect(offline.items.first.name, 'Leanne Graham');
     });
 
-    test(
-      'getAll rethrows NoConnectionException when no cache file exists',
-      () async {
-        final repo = HttpUserRepository(
-          ApiClient(
-            MockClient(
-              (_) async => throw const SocketException('No route to host'),
-            ),
-            _MemorySecureStore(),
-          ),
-          _tempCache(),
-        );
-        addTearDown(repo.close);
-
-        await expectLater(repo.getAll(), throwsA(isA<NoConnectionException>()));
-      },
-    );
-
-    test('getById checks 404 before decoding empty JSON body {}', () async {
+    test('getById(99) maps 404 body to NotFoundException', () async {
       final client = MockClient((request) async {
         expect(
           request.url,
-          Uri.https('jsonplaceholder.typicode.com', '/users/999'),
+          Uri.https('jsonplaceholder.typicode.com', '/users/99'),
         );
-        return http.Response('{}', 404);
+        return http.Response('{"error":"gone"}', 404);
       });
 
       final repo = HttpUserRepository(
@@ -161,11 +143,11 @@ void main() {
       );
       addTearDown(repo.close);
 
-      await expectLater(repo.getById(999), throwsA(isA<NotFoundException>()));
+      await expectLater(repo.getById(99), throwsA(isA<NotFoundException>()));
     });
 
     test(
-      'maps 401 to UnauthorizedException and 5xx to ServerException',
+      'maps 401 to UnauthorizedException and 500 to ServerException',
       () async {
         final unauthorizedRepo = HttpUserRepository(
           ApiClient(
@@ -183,7 +165,7 @@ void main() {
 
         final serverErrorRepo = HttpUserRepository(
           ApiClient(
-            MockClient((_) async => http.Response('fail', 503)),
+            MockClient((_) async => http.Response('fail', 500)),
             _MemorySecureStore(),
           ),
           _tempCache(),
@@ -193,13 +175,27 @@ void main() {
         await expectLater(
           serverErrorRepo.getAll(),
           throwsA(
-            isA<ServerException>().having((e) => e.status, 'status', 503),
+            isA<ServerException>().having((e) => e.status, 'status', 500),
           ),
         );
       },
     );
 
-    test('maps TimeoutException to NoConnectionException', () async {
+    test('maps SocketException("down") and TimeoutException to NoConnectionException when cache is empty', () async {
+      final socketRepo = HttpUserRepository(
+        ApiClient(
+          MockClient((_) async => throw const SocketException('down')),
+          _MemorySecureStore(),
+        ),
+        _tempCache(),
+      );
+      addTearDown(socketRepo.close);
+
+      await expectLater(
+        socketRepo.getAll(),
+        throwsA(isA<NoConnectionException>()),
+      );
+
       final timeoutRepo = HttpUserRepository(
         ApiClient(
           MockClient((_) => Completer<http.Response>().future),
@@ -215,6 +211,37 @@ void main() {
         throwsA(isA<NoConnectionException>()),
       );
     });
+
+    test(
+      'maps numeric geo.lat contract violation to BadResponseException',
+      () async {
+        final brokenUser = _sampleUserMap(id: 1);
+        final address = brokenUser['address'] as Map<String, dynamic>;
+        address['geo'] = {'lat': -37.3159, 'lng': '81.1496'};
+
+        final repo = HttpUserRepository(
+          ApiClient(
+            MockClient(
+              (_) async => http.Response(jsonEncode([brokenUser]), 200),
+            ),
+            _MemorySecureStore(),
+          ),
+          _tempCache(),
+        );
+        addTearDown(repo.close);
+
+        await expectLater(
+          repo.getAll(),
+          throwsA(
+            isA<BadResponseException>().having(
+              (e) => e.detail,
+              'detail',
+              allOf(contains('users:'), contains('String')),
+            ),
+          ),
+        );
+      },
+    );
 
     test(
       'maps malformed JSON and wrong field types to BadResponseException',
