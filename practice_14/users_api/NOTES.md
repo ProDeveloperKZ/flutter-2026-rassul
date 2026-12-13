@@ -1,48 +1,82 @@
-# Practice 13 — Where Things Go
+# Practice 14 — Ship It Notes
 
-## Level 1 — Feature-first & layer boundary (`tool/check_layers.sh`)
+## Level 1 — Identity & Versioning (`version: 1.0.1+2`)
 
-- `lib/` is split into `lib/core/` (`api/`, `storage/`, `env.dart`) and `lib/features/` (`users/`, `auth/`, `settings/`, `profile/`), with `test/` mirroring `lib/features/` plus `test/fakes/`.
-- `tool/check_layers.sh` enforces both dependency rules:
-  1. `grep -rl "package:http" lib/ | grep -v -e "core/api" -e "_repository.dart"` — fails if anything outside `core/api` or `*_repository.dart` imports `package:http`.
-  2. `grep -rl "package:flutter/material" lib/ | grep -e "_model.dart" -e "_repository.dart" -e "core/api"` — fails if any model, repository, or API client imports Flutter's UI layer.
-- Intentional break check: adding `import 'package:http/http.dart' as http;` to `lib/features/users/users_screen.dart` still compiles and runs in Dart, because the compiler has no opinion about architecture layers, whereas `./tool/check_layers.sh` immediately prints `lib/features/users/users_screen.dart` and exits non-zero until the import is removed.
+- **`1.0.1` (`versionName` / `CFBundleShortVersionString`):** human-readable SemVer string (`MAJOR.minor.patch`) shown in store listings, About screens, and support tickets.
+- **`+2` (`versionCode` / `CFBundleVersion`):** strictly increasing integer read by Google Play and App Store Connect; if an upload repeats or lowers `+N`, the store rejects it.
+- Both come from `pubspec.yaml` through `flutter.versionCode` and `flutter.versionName` inside `android/app/build.gradle.kts`. Note that `--split-per-abi` prepends an ABI multiplier (`arm64-v8a` = `2 * 1000 + 2 = 2002` in `About`, while the universal `.aab` carries `2`).
+- **Store upload-rejection lesson:** If `defaultConfig.versionCode` in `android/app/build.gradle.kts` were hard-coded to `1`, bumping `pubspec.yaml` to `+2` or `+3` would have no effect and Play Console would reject every subsequent upload; reading `flutter.versionCode` prevents that mistake.
 
-## Level 2 — Interfaces, fakes & why the old model failed at Arrange
+## Level 2 — Signing, Backup & Key Leak Response
 
-- `UserRepository` is an `abstract interface class` implemented by `HttpUserRepository` (real network + disk cache) and `FakeUserRepository` (in-memory demo/test implementation).
-- `HttpUserRepository(` appears exactly once inside `lib/` (excluding its own constructor declaration): in `lib/main.dart`, right above the commented `// final UserRepository repo = FakeUserRepository();` demo switch.
-- Trying to write `"NoConnection sets error"` against an old `UsersModel` that constructs its own `HttpUserRepository` (or calls `http.Client()` directly) fails at the **arrange** step: there is no constructor seam to pass a failing fake repository, so the test cannot set up an offline failure without touching real DNS/network.
+- `.gitignore` was updated and committed **before** generating any keystore so `*.jks`, `*.keystore`, `android/key.properties`, `env/*.local.json`, and `releases/` never enter Git history.
+- The upload keystore lives outside all Git repositories at `~/upload-keystore.jks` with an off-repo backup at `~/Documents/keystore-backup/upload-keystore.jks` (passwords are kept only in local gitignored `android/key.properties`, never in notes or Git).
 
-## Level 4 — Extracted widgets vs `_buildHeader()` methods
+### Certificate verification output
 
-- A standalone `const` `StatelessWidget` can be marked `const`, gets its own `Element` and isolated rebuild scope in the tree, appears by class name in Flutter DevTools / "Track widget rebuilds", and can be pumped and tested directly with `pumpWidget`.
-- A helper method like `_buildHeader()` returns inline widgets inside the parent's `build()`, cannot be `const`, and always rebuilds whenever the parent rebuilds.
-- All `build()` methods across `lib/` are under 60 lines (ranging from 11 to 56 lines).
-
-## Level 5 — Reading a real stack trace & reproducing the `lat` bug
-
-Planted contract violation: user `1` (`Leanne Graham`) arrived with `"lat": -37.3159` (`double`) instead of `"-37.3159"` (`String`) inside `address.geo`, run through `UsersModel.load()` before repository exception mapping.
-
-### Captured verbatim trace
+AGP signs modern release APKs with APK Signature Scheme v2 by default (`keytool -printcert -jarfile` only inspects legacy v1 JAR signatures and reports `Not a signed jar file`), so both `apksigner` (APK) and `keytool` (AAB) were verified:
 
 ```text
-type 'double' is not a subtype of type 'String' in type cast
-#0      new Geo.fromJson (package:users_api/features/users/user.dart:11:37)
-#1      new Address.fromJson (package:users_api/features/users/user.dart:53:16)
-#2      new User.fromJson (package:users_api/features/users/user.dart:117:24)
-#3      _UnmappedBrokenLatRepo.getAll (file:///.../capture_lat_trace_test.dart:29:26)
-<asynchronous suspension>
-#4      UsersModel.load (package:users_api/features/users/users_model.dart:22:22)
-<asynchronous suspension>
-#5      main.<anonymous closure> (file:///.../capture_lat_trace_test.dart:46:7)
-<asynchronous suspension>
+$ apksigner verify --print-certs --verbose build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+Verifies
+Verified using v1 scheme (JAR signing): false
+Verified using v2 scheme (APK Signature Scheme v2): true
+Number of signers: 1
+Signer #1 certificate DN: CN=Rassul, OU=Mobile Dev, O=KBTU, L=Almaty, ST=Almaty, C=KZ
+Signer #1 certificate SHA-256 digest: f4505fd6ac409f62e628e70e308508ff8b0b512c881ccffc6b86b15578acc4e0
 ```
 
-### Annotation
+```text
+$ keytool -printcert -jarfile build/app/outputs/bundle/release/app-release.aab
+Signer #1:
 
-1. **Message:** `type 'double' is not a subtype of type 'String' in type cast`
-2. **First frame (`#0`):** `new Geo.fromJson (package:users_api/features/users/user.dart:11:37)` — line `11`, column `37`, directly at `json['lat'] as String`.
-3. **Call path to `UsersModel.load`:** `Geo.fromJson` (`user.dart:11:37`) ← `Address.fromJson` (`user.dart:53:16`) ← `User.fromJson` (`user.dart:117:24`) ← repository `getAll()` ← `<asynchronous suspension>` ← `UsersModel.load` (`users_model.dart:22:22`).
-4. **Input data that caused it:** field `address.geo.lat` on user `1` (`Leanne Graham`), holding a JSON number `-37.3159` (`double`) instead of the expected `String`.
-5. **Why `#0` is the right place to throw and the wrong place to fix:** `Geo.fromJson` enforces the schema claim immediately at the broken field rather than silently guessing or coercing bad data, while the repository (`HttpUserRepository`) is the right layer to catch `TypeError`/`FormatException` and map it to `BadResponseException` so `UsersModel` and `UsersScreen` render `GenericErrorView` instead of crashing.
+Certificate #1:
+Owner: CN=Rassul, OU=Mobile Dev, O=KBTU, L=Almaty, ST=Almaty, C=KZ
+Issuer: CN=Rassul, OU=Mobile Dev, O=KBTU, L=Almaty, ST=Almaty, C=KZ
+Serial number: 26fbc7639018e1ec
+Valid from: Sun Dec 13 14:47:12 GMT+05:00 2026 until: Thu Apr 30 14:47:12 GMT+05:00 2054
+Certificate fingerprints:
+	 SHA1: 5D:A2:AA:69:EB:AD:70:D5:7C:71:EE:E3:B7:EE:A4:69:62:22:6A:21
+	 SHA256: F4:50:5F:D6:AC:40:9F:62:E6:28:E7:0E:30:85:08:FF:8B:0B:51:2C:88:1C:CF:FC:6B:86:B1:55:78:AC:C4:E0
+```
+
+### If `upload-keystore.jks` and `android/key.properties` were committed publicly
+
+- **What a classmate could do:** Because the keystore proves update authorship for `applicationId = "kz.rassul.users"`, anyone holding the `.jks` + passwords can sign an arbitrary APK/AAB with `versionCode > 2` and distribute or push malicious updates as the app.
+- **What Play App Signing changes:** If Play App Signing is enabled on first upload, Google holds the final app-signing key and your `.jks` is only an *upload key* — you can request an upload-key reset in Play Console, generate a new keystore, and keep updating existing users under the same `applicationId`. Without Play App Signing, once published you would have to abandon the app and ship under a new `applicationId`.
+- **Two commands to scrub a leaked file from Git history** (after rotating the compromised key):
+
+```bash
+git filter-repo --invert-paths --path android/key.properties --path upload-keystore.jks
+git push --force --all
+```
+
+## Level 3 — Environments (`Env`) vs Runtime Host Switch
+
+- `String.fromEnvironment` / `bool.fromEnvironment` only evaluate `const` values baked in at compile time (`Env.host`, `Env.useFakes`, `Env.name` in `lib/core/env.dart`). A user or QA tester cannot modify a compile-time constant inside a running app.
+- Therefore the `Developer: API host` picker reads/writes `SettingsModel.devApiHost` in `shared_preferences` and is guarded strictly by `if (kDebugMode)` in `SettingsScreen` and `ApiClient.activeHost`, so release AOT builds tree-shake it out and always use `Env.host` (`prod.json`).
+
+## Level 5 — Build Artefact Sizes, Obfuscation & Emulator Verification
+
+- **Measured artefact sizes (`1.0.1+2`):**
+  - `build/app/outputs/flutter-apk/app-debug.apk`: `155M` (contains Dart JIT VM, compiler, debug symbols, all ABIs)
+  - `build/app/outputs/flutter-apk/app-arm64-v8a-release.apk`: `18.0MB` (`17M` on disk — AOT `arm64-v8a`, obfuscated, R8 minified, tree-shaken icons)
+  - `build/app/outputs/bundle/release/app-release.aab`: `49.3MB` (`47M` on disk — Play Store upload bundle)
+- **Archived per-release outputs (gitignored in `releases/1.0.1+2/`):** `app-arm64-v8a-release.apk`, `app-release.aab`, and `symbols/` (`app.android-arm64.symbols`, `app.android-arm.symbols`, `app.android-x64.symbols`).
+- **Obfuscated crash symbolication:** Without `--split-debug-info` symbols, a release crash reports opaque instruction offsets such as:
+
+```text
+#00 abs 0000007a3f2c1e4c _kDartIsolateSnapshotInstructions+0x1a2b4c
+#01 abs 0000007a3f2c0d10 _kDartIsolateSnapshotInstructions+0x1a1a10
+```
+
+Using the archived symbols for that exact build restores Dart file names, classes, and line numbers:
+
+```bash
+flutter symbolize -i crash.txt -d releases/1.0.1+2/symbols
+```
+
+- **Device verification notes (Pixel 7 API 35 emulator):** No physical Android device was available, so the signed `app-arm64-v8a-release.apk` was installed directly via `adb install -r` onto the Pixel 7 Android emulator (`emulator-5554`):
+  - Cold launch & login succeeded against live `https://jsonplaceholder.typicode.com` (10 users loaded, proving main-manifest `INTERNET` permission, `prod.json` host baking, and R8 compatibility).
+  - Settings showed no `Developer: API host` tile; About displayed `Version: 1.0.1 (2002)`, `Build mode: release`, `Environment: prod`, `API host: jsonplaceholder.typicode.com`, and `Open-source licences` (`screenshot_about_release.png`).
+  - Orientation rotation preserved screen layout; cold offline relaunch (`wifi` and `mobile data` disabled) displayed `Saved data · no connection` banner with all 10 cached users and `Retry`.
