@@ -5,7 +5,9 @@ import 'package:provider/provider.dart';
 
 import '../auth/auth_model.dart';
 import '../users/users_model.dart';
+import 'about_screen.dart';
 import 'settings_model.dart';
+import 'widgets/about_card.dart';
 import 'widgets/city_filter_card.dart';
 import 'widgets/sign_out_card.dart';
 
@@ -57,6 +59,12 @@ class SettingsScreen extends StatelessWidget {
             selectedCity: settings.city,
             cities: cities,
             onChanged: (value) => unawaited(settings.setCity(value)),
+          ),
+          const SizedBox(height: 16),
+          AboutCard(
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const AboutScreen()),
+            ),
           ),
           const SizedBox(height: 16),
           SignOutCard(onSignOut: () => unawaited(_signOut(context))),

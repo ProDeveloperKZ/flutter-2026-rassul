@@ -14,13 +14,13 @@ class ApiClient {
   ApiClient(
     this._client,
     this._store, {
-    this.host = Env.apiHost,
+    this.host = Env.host,
     this.timeout = const Duration(seconds: 10),
   });
 
   factory ApiClient.live(
     SecureStore store, {
-    String host = Env.apiHost,
+    String host = Env.host,
     Duration timeout = const Duration(seconds: 10),
   }) {
     return ApiClient(http.Client(), store, host: host, timeout: timeout);
