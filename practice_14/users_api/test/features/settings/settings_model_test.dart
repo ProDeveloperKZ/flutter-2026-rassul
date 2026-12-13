@@ -62,6 +62,19 @@ void main() {
     prefs.writeCompleter.complete();
   });
 
+  test('SettingsModel persists and clears devApiHost', () async {
+    final prefs = _SlowPrefsStore();
+    final model = SettingsModel(null, dark: false, store: prefs);
+
+    await model.setDevApiHost('10.0.2.2:8080');
+    expect(model.devApiHost, '10.0.2.2:8080');
+    expect(prefs.values[SettingsModel.devApiHostKey], '10.0.2.2:8080');
+
+    await model.setDevApiHost(null);
+    expect(model.devApiHost, isNull);
+    expect(prefs.values.containsKey(SettingsModel.devApiHostKey), isFalse);
+  });
+
   testWidgets(
     'App starts in dark mode from frame 1 when preloaded before runApp',
     (tester) async {

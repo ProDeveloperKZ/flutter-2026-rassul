@@ -16,20 +16,31 @@ class ApiClient {
     this._store, {
     this.host = Env.host,
     this.timeout = const Duration(seconds: 10),
+    this._hostResolver,
   });
 
   factory ApiClient.live(
     SecureStore store, {
     String host = Env.host,
     Duration timeout = const Duration(seconds: 10),
+    String Function()? hostResolver,
   }) {
-    return ApiClient(http.Client(), store, host: host, timeout: timeout);
+    return ApiClient(
+      http.Client(),
+      store,
+      host: host,
+      timeout: timeout,
+      hostResolver: hostResolver,
+    );
   }
 
   final http.Client _client;
   final SecureStore _store;
   final String host;
   final Duration timeout;
+  final String Function()? _hostResolver;
+
+  String get activeHost => kDebugMode ? (_hostResolver?.call() ?? host) : host;
 
   Future<Map<String, String>> _buildHeaders({bool jsonBody = false}) async {
     return {
